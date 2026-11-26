@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rojos y amarillos · VialAG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<meta name="description" content="Genera el plano de modificaciones: nuevo en rojo, retirado en amarillo y conservado en negro. DXF y PDF. Desarrollado por VialAG.">
+<link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="brand"><img class="logo" alt="VIALAG" width="872" height="100" src="img/logo-vialag.png"></div>
+    <div class="legend" id="legend"><span><i class="sw" style="background:#000" aria-hidden="true"></i>Conservado</span><span><i class="sw" style="background:#ed4133" aria-hidden="true"></i>Nuevo</span><span><i class="sw" style="background:#f2c300" aria-hidden="true"></i>Retirado</span></div>
+    <div class="privacy">Tus planos se procesan en este equipo.</div>
+  </header>
+
+  <aside class="panel">
+    <div class="sec">
+      <h1 class="ptitle">Rojos y amarillos</h1>
+      <p class="premise">Funciona con planos DXF que tengan al menos dos ejes en una dirección y uno en la otra. Si están en otra escala o ubicación, se ajustan automáticamente.</p>
+      <div class="alignrow"><button class="linkbtn alignlink" id="alignBtn" type="button" disabled>Alinear con dos puntos</button><button class="linkbtn alignlink" id="originalCoords" type="button" hidden>Restablecer alineación</button></div>
+      <div class="slots">
+        <div class="slot" id="slotA" data-k="A">
+          <div class="tag">A</div><div class="fname" id="nameA" hidden></div>
+          <div class="row"><button class="btn" id="pickA" type="button">Elegir original</button></div>
+          <div class="msg" id="msgA" hidden></div>
+        </div>
+        <div class="slot" id="slotB" data-k="B">
+          <div class="tag">B</div><div class="fname" id="nameB" hidden></div>
+          <div class="row"><button class="btn" id="pickB" type="button">Elegir nueva versión</button></div>
+          <div class="msg" id="msgB" hidden></div>
+        </div>
+        <button class="swapbtn" id="swap" type="button" title="Intercambiar A y B" aria-label="Intercambiar A y B" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19.5H8V4.5M4.5 8 8 4.5 11.5 8M13 4.5h3v15M12.5 16 16 19.5 19.5 16"/></svg></button>
+      </div>
+      <input type="file" id="fileA" accept=".dxf" hidden><input type="file" id="fileB" accept=".dxf" hidden><input type="file" id="fileBoth" accept=".dxf" multiple hidden>
+    </div>
+    <div class="sec">
+      <div class="switches" role="group" aria-label="Qué se muestra">
+        <button class="switch" id="hatchBtn" type="button" role="switch" aria-checked="true" title="Comparar y mostrar los hatchs"><span class="track" aria-hidden="true"></span>Hatchs</button>
+        <button class="switch" id="annotBtn" type="button" role="switch" aria-checked="true" title="Mostrar ejes, burbujas, cotas, textos, niveles y marcas de corte"><span class="track" aria-hidden="true"></span>Elementos de anotación</button>
+      </div>
+      <div class="btnrow dlrow"><button class="btn" id="dlPdf" type="button" disabled>Descargar <b>PDF</b></button><button class="btn" id="dlDxf" type="button" disabled>Descargar <b>DXF</b></button></div>
+      <p class="result-notes" id="resultNotes" role="status" hidden></p>
+    </div>
+    <a class="credit-m" href="https://www.vialag.com/" target="_blank" rel="noopener">Desarrollado por VialAG para revisiones y diagnósticos preliminares.</a>
+  </aside>
+
+  <section class="stage">
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Vista">
+        <button type="button" data-view="diff" aria-pressed="true">Resultado</button>
+        <button type="button" data-view="A" aria-pressed="false">Plano A</button>
+        <button type="button" data-view="B" aria-pressed="false">Plano B</button>
+      </div>
+      <span class="status" id="status" role="status" aria-live="polite"></span>
+      <div class="zoombox">
+        <button class="btn" id="zOut" type="button" aria-label="Alejar">−</button>
+        <button class="btn" id="zFit" type="button">Ajustar</button>
+        <button class="btn" id="zIn" type="button" aria-label="Acercar">+</button>
+      </div>
+    </div>
+    <div class="viewport" id="vp" tabindex="0" aria-label="Visor del plano. Flechas para desplazar; más y menos para acercar o alejar.">
+      <canvas id="canvas" aria-label="Plano de modificaciones" hidden></canvas>
+      <div class="busy" id="busy" role="status" hidden><div id="busyMessage">Leyendo planos…</div></div>
+      <div class="empty" id="empty">
+        <button class="loica-btn" id="loicaBtn" type="button" title="Elegir los planos A y B" aria-label="Elegir los planos A y B">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="37 315 905 765" fill="none" class="loica-lapices loica-canto" data-msg="welcome" role="group" aria-labelledby="loica-lapices-title loica-lapices-desc">
+  <title id="loica-lapices-title">Loica de VialAG con lápices rojo y amarillo</title>
+  <desc id="loica-lapices-desc">La loica sostiene un lápiz rojo y uno amarillo. Cambia de golpe entre mirar los lápices y mirar al frente, abre y cierra el pico al mirar los lápices y mueve sutilmente el ala derecha. Pulsa la cabeza para escuchar su canto cuando está integrada con su controlador.</desc>
+  <style>.loica-lapices .loica-message{opacity:0}
+.loica-lapices[data-msg="welcome"] .loica-message-welcome,.loica-lapices[data-msg="drag"] .loica-message-drag,.loica-lapices[data-msg="wait"] .loica-message-wait{opacity:1}
+.loica-lapices .loica-lapices-still{display:none}
+.loica-canto .loica-head-hit{cursor:pointer;outline:none}
+.loica-canto .loica-head-hit:focus-visible path{stroke:#EA3E30;stroke-width:4}
+.loica-canto.is-singing .loica-mouth-idle{display:none}
+.loica-canto.is-singing .loica-mouth-song{display:inline}
+.loica-canto.is-singing .loica-song-closed{animation:loica-canto-closed .96s steps(1,end) infinite}
+.loica-canto.is-singing .loica-song-half{animation:loica-canto-half .96s steps(1,end) infinite}
+.loica-canto.is-singing .loica-song-open{animation:loica-canto-open .96s steps(1,end) infinite}
+@keyframes loica-canto-closed{0%,45%,88%,100%{opacity:1}13%,59%{opacity:0}}
+@keyframes loica-canto-half{0%,24%,45%,68%,88%,100%{opacity:0}13%,34%,59%,79%{opacity:1}}
+@keyframes loica-canto-open{0%,34%,79%,100%{opacity:0}24%,68%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.loica-lapices .loica-lapices-motion{display:none}.loica-lapices .loica-lapices-still{display:inline}.loica-canto.is-singing .loica-mouth-song&gt;g{animation:none!important}.loica-canto.is-singing .loica-song-closed{opacity:1}.loica-canto.is-singing .loica-song-half,.loica-canto.is-singing .loica-song-open{opacity:0}}</style>
+  <!-- v8 · Loica a escala de las otras apps, apoyada en su cartel -->
+  <g transform="translate(576 815) scale(.72) translate(-576 -815)">
+  <g stroke="#302D24" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <g id="loica-lapices-cola">
+      <path d="M633 658 731 650 805 807 714 814 Z" fill="#7F7059" />
+      <path d="M674 692 734 808 M705 685 769 808" stroke="#B6A88C" stroke-width="13" />
+    </g>
+    <g id="loica-lapices-ala-izquierda">
+      <path d="M392 378 C354 416 316 445 273 469 C239 486 217 500 209 516 L245 612 C304 612 337 589 359 553 C365 488 374 430 392 378 Z" fill="#766C55" />
+      <path d="M359 444 C327 481 283 514 243 528" stroke="#AEA185" stroke-width="7" />
+      <path d="M348 448 328 463 M297 480 276 492 M252 515 238 525" stroke="#EDE3C5" stroke-width="13" />
+      <path d="M337 509 320 518 M325 552 312 559" stroke="#423C2E" stroke-width="7" />
+    </g>
+    <g>
+      <g id="loica-lapices-utiles" stroke="#302D24" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round">
+        <g id="loica-lapices-amarillo">
+          <path d="M252 295 252 263Q267 247 285 257L287 295Z" fill="#F0CA36" />
+          <path d="M291 305Q309 299 313 315L315 423Q304 425 299 406L299 341Q298 331 291 330Z" fill="#D4AF2D" />
+          <path d="M247 299Q270 287 295 298L302 691Q280 701 258 690Z" fill="#F1D044" />
+          <path d="M281 295 295 298 302 691 284 697Z" fill="#DBB82F" stroke="none" />
+          <path d="M260 296 270 694M280 295 288 694" stroke-width="3.5" />
+          <path d="M258 691Q281 701 302 691L292 741Q284 752 275 745Z" fill="#EBCB3D" />
+          <path d="M279 747 284 762Q289 764 291 745" fill="#847358" stroke-width="5.5" />
+        </g>
+        <g id="loica-lapices-rojo">
+          <path d="M110 299 97 276Q92 266 103 260L114 254Q123 249 128 259L146 291Z" fill="#D34431" />
+          <path d="M151 293Q166 281 176 301L222 384Q228 398 215 391L202 379 170 319 164 321Z" fill="#C83E2C" />
+          <path d="M108 306Q126 291 153 287L338 649Q342 660 319 667L297 672Z" fill="#DE4935" />
+          <path d="M109 306 127 299 315 664 297 672Z" fill="#CC3C2C" stroke="none" />
+          <path d="M128 298 315 664M149 292 335 653" stroke-width="3.5" />
+          <path d="M297 672Q319 668 339 651L354 709Q350 721 338 713Z" fill="#C93929" />
+          <path d="M338 713 346 725Q353 732 355 724L351 710" fill="#81705A" stroke-width="5.5" />
+        </g>
+      </g>
+    </g>
+    <g id="loica-lapices-cuerpo">
+      <path d="M401 365 C363 412 349 499 348 565 C347 652 389 704 455 724 C531 751 619 731 687 688 C728 660 729 603 705 534 C681 459 648 400 611 385 Z" fill="#7F7059" />
+      <path d="M412 375 C402 431 375 479 372 540 C367 612 388 671 431 701 C456 718 481 722 507 722 C551 704 583 668 607 619 C632 569 635 485 614 419 L591 396 L570 405 L550 385 L526 402 L505 386 L482 402 L461 383 L444 397 L428 372 Z" fill="#EA3E30" stroke="none" />
+      <path d="M442 434 437 451 M458 494 454 515 M449 565 451 583 M483 625 489 645" stroke="#443C2D" stroke-width="8" />
+    </g>
+    <g id="loica-lapices-prension">
+      <path d="M213 521 C232 520 260 507 280 515 C299 531 278 568 258 591 L234 616 C208 598 193 564 195 536 C195 528 201 524 213 521 Z" fill="#655D49" />
+      <path d="M235 610 252 600" stroke="#A29477" stroke-width="4" />
+    </g>
+    <g id="loica-lapices-cabeza" class="loica-lapices-motion">
+      <g id="loica-lapices-cabeza-lateral" opacity="1">
+        <path d="M388 369 C398 326 391 277 398 234 C408 189 444 155 478 153 C519 147 550 165 581 194 C625 235 648 307 651 395 L625 385 L611 402 L589 383 L569 399 L548 380 L526 398 L506 379 L481 397 L463 377 L446 391 L430 361 Z" fill="#7F7059" />
+        <path fill="#EA3E30" stroke="none" d="M401.0000 234.0000 C426.0000 197.0000 464.0000 182.0000 498.0000 191.0000 C516.0000 195.0000 530.0000 202.0000 532.0000 214.0000 C520.0000 245.0000 517.0000 278.0000 517.0000 302.0000 L518.0000 346.0000 L496.0000 376.0000 L474.0000 354.0000 L442.0000 370.0000 L432.0000 348.0000 L393.0000 351.0000 Z" />
+        <path stroke="#EDE3C5" stroke-width="24" d="M501.0000 231.0000 C545.0000 245.0000 598.0000 287.0000 629.0000 343.0000" />
+        <path d="M436 238 C451 229 467 224 480 224" stroke="#EDE3C5" stroke-width="19" opacity="0" />
+        <path d="M553 199 561 209 M584 226 592 240 M563 286 567 303 M597 306 603 323" stroke="#403A2D" stroke-width="7.4" />
+        <circle cy="249" r="23.5" fill="#302D24" stroke="none" cx="473.0000" />
+        <circle cy="241" r="6.4" fill="#FFFFFF" stroke="none" cx="467.0000" />
+        <g opacity="0.0000">
+          <circle cy="249" r="21.5" fill="#302D24" stroke="none" cx="511.0000" />
+          <circle cy="241" r="5.8" fill="#FFFFFF" stroke="none" cx="505.0000" />
+        </g>
+        <g class="loica-mouth-idle">
+          <g id="loica-lapices-pico">
+            <g id="loica-lapices-pico-cerrado" opacity="1">
+              <path d="M422.0000 212.0000 L193.0000 169.0000 L401.0000 280.0000 Z" fill="#C7BEA6" />
+              <path d="M398.3900 241.3800 L210.4800 175.1600" stroke-width="6.3" />
+              <animate attributeName="opacity" dur="12s" repeatCount="indefinite" values="1;0;0;0;1;0;0;0;1;0;0;0;1;1;1" keyTimes="0.00000000;0.07333333;0.08666667;0.10000000;0.11333333;0.24666667;0.26000000;0.27333333;0.28666667;0.37333333;0.38666667;0.40000000;0.41333333;0.50000000;1.00000000" calcMode="discrete" />
+            </g>
+            <g id="loica-lapices-pico-medio" opacity="0">
+              <path d="M411.5 246 L193 169 L188.1610 184.4294 Z" fill="#302D24" stroke="none" />
+              <path d="M422 212 L193 169 L411.5 246 Z" fill="#C7BEA6" />
+              <path d="M411.5 246 L193 169 L401 280 Z" fill="#C7BEA6" transform="rotate(-4 411.5 246)" />
+              <animate attributeName="opacity" dur="12s" repeatCount="indefinite" values="0;1;0;1;0;1;0;1;0;1;0;1;0;0;0" keyTimes="0.00000000;0.07333333;0.08666667;0.10000000;0.11333333;0.24666667;0.26000000;0.27333333;0.28666667;0.37333333;0.38666667;0.40000000;0.41333333;0.50000000;1.00000000" calcMode="discrete" />
+            </g>
+            <g id="loica-lapices-pico-abierto" opacity="0">
+              <path d="M411.5 246 L193 169 L183.6446 204.1289 Z" fill="#302D24" stroke="none" />
+              <path d="M422 212 L193 169 L411.5 246 Z" fill="#C7BEA6" />
+              <path d="M411.5 246 L193 169 L401 280 Z" fill="#C7BEA6" transform="rotate(-9 411.5 246)" />
+              <animate attributeName="opacity" dur="12s" repeatCount="indefinite" values="0;0;1;0;0;0;1;0;0;0;1;0;0;0;0" keyTimes="0.00000000;0.07333333;0.08666667;0.10000000;0.11333333;0.24666667;0.26000000;0.27333333;0.28666667;0.37333333;0.38666667;0.40000000;0.41333333;0.50000000;1.00000000" calcMode="discrete" />
+            </g>
+          </g>
+        </g>
+        <g display="none" class="loica-mouth-song">
+          <g opacity="1" class="loica-song-closed">
+            <path d="M422.0000 212.0000 L193.0000 169.0000 L401.0000 280.0000 Z" fill="#C7BEA6" />
+            <path d="M398.3900 241.3800 L210.4800 175.1600" stroke-width="6.3" />
+          </g>
+          <g opacity="0" class="loica-song-half">
+            <path d="M411.5 246 L193 169 L188.1610 184.4294 Z" fill="#302D24" stroke="none" />
+            <path d="M422 212 L193 169 L411.5 246 Z" fill="#C7BEA6" />
+            <path d="M411.5 246 L193 169 L401 280 Z" fill="#C7BEA6" transform="rotate(-4 411.5 246)" />
+          </g>
+          <g opacity="0" class="loica-song-open">
+            <path d="M411.5 246 L193 169 L183.6446 204.1289 Z" fill="#302D24" stroke="none" />
+            <path d="M422 212 L193 169 L411.5 246 Z" fill="#C7BEA6" />
+            <path d="M411.5 246 L193 169 L401 280 Z" fill="#C7BEA6" transform="rotate(-9 411.5 246)" />
+          </g>
+        </g>
+        <animate attributeName="opacity" dur="12s" repeatCount="indefinite" values="1;0;1" keyTimes="0.00000000;0.50000000;1.00000000" calcMode="discrete" />
+      </g>
+      <g id="loica-lapices-cabeza-frontal" opacity="0">
+        <path d="M388 369 C398 326 391 277 398 234 C408 189 444 155 478 153 C519 147 550 165 581 194 C625 235 648 307 651 395 L625 385 L611 402 L589 383 L569 399 L548 380 L526 398 L506 379 L481 397 L463 377 L446 391 L430 361 Z" fill="#7F7059" />
+        <path fill="#EA3E30" stroke="none" d="M426.0000 231.0000 C442.0000 197.0000 477.0000 184.0000 505.0000 190.0000 C534.0000 189.0000 566.0000 203.0000 582.0000 225.0000 C593.0000 251.0000 595.0000 281.0000 593.0000 302.0000 L589.0000 347.0000 L563.0000 375.0000 L539.0000 355.0000 L514.0000 377.0000 L489.0000 355.0000 L441.0000 348.0000 Z" />
+        <path stroke="#EDE3C5" stroke-width="24" d="M541.0000 225.0000 C560.0000 226.0000 577.0000 233.0000 592.0000 241.0000" />
+        <path d="M436 238 C451 229 467 224 480 224" stroke="#EDE3C5" stroke-width="19" opacity="1" />
+        <path d="M553 199 561 209 M584 226 592 240 M563 286 567 303 M597 306 603 323" stroke="#403A2D" stroke-width="7.4" />
+        <circle cy="249" r="23.5" fill="#302D24" stroke="none" cx="463.0000" />
+        <circle cy="241" r="6.4" fill="#FFFFFF" stroke="none" cx="457.0000" />
+        <g opacity="1.0000">
+          <circle cy="249" r="21.5" fill="#302D24" stroke="none" cx="560.0000" />
+          <circle cy="241" r="5.8" fill="#FFFFFF" stroke="none" cx="554.0000" />
+        </g>
+        <g class="loica-mouth-idle">
+          <path d="M487.0000 277.0000 L513.0000 331.0000 L539.0000 277.0000 Z" fill="#C7BEA6" />
+          <path d="M513.0000 280.2400 L513.0000 326.6800" stroke-width="6.3" />
+        </g>
+        <g display="none" class="loica-mouth-song">
+          <g opacity="1" class="loica-song-closed">
+            <path d="M487.0000 277.0000 L513.0000 331.0000 L539.0000 277.0000 Z" fill="#C7BEA6" />
+            <path d="M513.0000 280.2400 L513.0000 326.6800" stroke-width="6.3" />
+          </g>
+          <g opacity="0" class="loica-song-half">
+            <path d="M499 300 L527 300 L527 316 L499 316 Z" fill="#302D24" stroke="none" />
+            <path d="M487 277 L539 277 L513 310 Z" fill="#C7BEA6" />
+            <path d="M499 316 L527 316 L513 334 Z" fill="#C7BEA6" />
+          </g>
+          <g opacity="0" class="loica-song-open">
+            <path d="M499 300 L527 300 L527 326 L499 326 Z" fill="#302D24" stroke="none" />
+            <path d="M487 277 L539 277 L513 310 Z" fill="#C7BEA6" />
+            <path d="M499 326 L527 326 L513 344 Z" fill="#C7BEA6" />
+          </g>
+        </g>
+        <animate attributeName="opacity" dur="12s" repeatCount="indefinite" values="0;1;0" keyTimes="0.00000000;0.50000000;1.00000000" calcMode="discrete" />
+      </g>
+    </g>
+    <g class="loica-lapices-still">
+      <g>
+        <path d="M388 369 C398 326 391 277 398 234 C408 189 444 155 478 153 C519 147 550 165 581 194 C625 235 648 307 651 395 L625 385 L611 402 L589 383 L569 399 L548 380 L526 398 L506 379 L481 397 L463 377 L446 391 L430 361 Z" fill="#7F7059" />
+        <path fill="#EA3E30" stroke="none" d="M426.0000 231.0000 C442.0000 197.0000 477.0000 184.0000 505.0000 190.0000 C534.0000 189.0000 566.0000 203.0000 582.0000 225.0000 C593.0000 251.0000 595.0000 281.0000 593.0000 302.0000 L589.0000 347.0000 L563.0000 375.0000 L539.0000 355.0000 L514.0000 377.0000 L489.0000 355.0000 L441.0000 348.0000 Z" />
+        <path stroke="#EDE3C5" stroke-width="24" d="M541.0000 225.0000 C560.0000 226.0000 577.0000 233.0000 592.0000 241.0000" />
+        <path d="M436 238 C451 229 467 224 480 224" stroke="#EDE3C5" stroke-width="19" opacity="1" />
+        <path d="M553 199 561 209 M584 226 592 240 M563 286 567 303 M597 306 603 323" stroke="#403A2D" stroke-width="7.4" />
+        <circle cy="249" r="23.5" fill="#302D24" stroke="none" cx="463.0000" />
+        <circle cy="241" r="6.4" fill="#FFFFFF" stroke="none" cx="457.0000" />
+        <g opacity="1.0000">
+          <circle cy="249" r="21.5" fill="#302D24" stroke="none" cx="560.0000" />
+          <circle cy="241" r="5.8" fill="#FFFFFF" stroke="none" cx="554.0000" />
+        </g>
+        <g class="loica-mouth-idle">
+          <path d="M487.0000 277.0000 L513.0000 331.0000 L539.0000 277.0000 Z" fill="#C7BEA6" />
+          <path d="M513.0000 280.2400 L513.0000 326.6800" stroke-width="6.3" />
+        </g>
+        <g display="none" class="loica-mouth-song">
+          <g opacity="1" class="loica-song-closed">
+            <path d="M487.0000 277.0000 L513.0000 331.0000 L539.0000 277.0000 Z" fill="#C7BEA6" />
+            <path d="M513.0000 280.2400 L513.0000 326.6800" stroke-width="6.3" />
+          </g>
+          <g opacity="0" class="loica-song-half">
+            <path d="M499 300 L527 300 L527 316 L499 316 Z" fill="#302D24" stroke="none" />
+            <path d="M487 277 L539 277 L513 310 Z" fill="#C7BEA6" />
+            <path d="M499 316 L527 316 L513 334 Z" fill="#C7BEA6" />
+          </g>
+          <g opacity="0" class="loica-song-open">
+            <path d="M499 300 L527 300 L527 326 L499 326 Z" fill="#302D24" stroke="none" />
+            <path d="M487 277 L539 277 L513 310 Z" fill="#C7BEA6" />
+            <path d="M499 326 L527 326 L513 344 Z" fill="#C7BEA6" />
+          </g>
+        </g>
+      </g>
+    </g>
+    <g class="loica-lapices-motion">
+      <g id="loica-lapices-ala-derecha" transform="rotate(0 625 392)">
+        <animateTransform attributeName="transform" type="rotate" dur="12s" repeatCount="indefinite" values="0 625 392;0 625 392;-2.5 625 392;0 625 392;0 625 392;-1.1 625 392;0 625 392;0 625 392" keyTimes="0;.10;.16;.24;.30;.37;.44;1" calcMode="spline" keySplines=".42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1" />
+        <path d="M622 385 C674 397 711 440 738 501 C768 573 787 648 808 700 C734 690 678 656 640 596 C608 545 597 464 622 385 Z" fill="#68614A" />
+        <path d="M628 427 C658 502 707 604 771 665" stroke="#AEA185" stroke-width="7" />
+        <path d="M657 459 668 481 M685 511 695 533 M714 565 724 585 M741 616 752 638 M765 650 778 672" stroke="#EDE3C5" stroke-width="13.5" />
+        <path d="M635 464 643 485 M658 513 667 532 M686 560 699 580 M712 600 725 616" stroke="#413B2C" stroke-width="7" />
+      </g>
+    </g>
+    <g class="loica-lapices-still">
+      <g transform="rotate(0 625 392)">
+        <path d="M622 385 C674 397 711 440 738 501 C768 573 787 648 808 700 C734 690 678 656 640 596 C608 545 597 464 622 385 Z" fill="#68614A" />
+        <path d="M628 427 C658 502 707 604 771 665" stroke="#AEA185" stroke-width="7" />
+        <path d="M657 459 668 481 M685 511 695 533 M714 565 724 585 M741 616 752 638 M765 650 778 672" stroke="#EDE3C5" stroke-width="13.5" />
+        <path d="M635 464 643 485 M658 513 667 532 M686 560 699 580 M712 600 725 616" stroke="#413B2C" stroke-width="7" />
+      </g>
+    </g>
+  </g>
+  </g>
+  <g class="loica-sign" transform="translate(-13 209)">
+    <rect x="60" y="609" width="880" height="253" rx="26" fill="white" stroke="#28251F" stroke-width="7"/>
+    <path d="M92 631H908" stroke="#ED4133" stroke-width="5" stroke-linecap="round"/>
+    <g class="loica-message loica-message-welcome" aria-hidden="true">
+      <text x="500" y="755" fill="#28251F" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="66" font-weight="800" letter-spacing="2">BIENVENIDO</text>
+    </g>
+    <g class="loica-message loica-message-drag" aria-hidden="true">
+    <text x="500" fill="#28251F" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="45" font-weight="800" letter-spacing="1">
+      <tspan x="500" y="691">ARRASTRA AQUÍ</tspan>
+      <tspan x="500" y="751">LOS PLANOS QUE</tspan>
+      <tspan x="500" y="811">QUIERES COMPARAR</tspan>
+    </text>
+    </g>
+    <g class="loica-message loica-message-wait" aria-hidden="true">
+      <text x="500" y="755" fill="#28251F" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="51" font-weight="800" letter-spacing="1">TE ESTOY ESPERANDO...</text>
+    </g>
+  </g>
+  <g transform="translate(576 815) scale(.72) translate(-576 -815)">
+  <g id="loica-lapices-patas" stroke="#302D24" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M511 731 488 815 M659 715 665 815" stroke-width="8" />
+    <path d="M488 814 468 832 M488 814 489 833 M488 814 512 829 M665 814 643 832 M665 814 666 833 M665 814 695 829" stroke-width="7.5" />
+  </g>
+  <g role="button" tabindex="0" aria-label="Escuchar el canto de la loica" class="loica-head-hit">
+    <path d="M388 369 C398 326 391 277 398 234 C408 189 444 155 478 153 C519 147 550 165 581 194 C625 235 648 307 651 395 L625 385 L611 402 L589 383 L569 399 L548 380 L526 398 L506 379 L481 397 L463 377 L446 391 L430 361 Z" fill="transparent" stroke="none" pointer-events="all" />
+  </g>
+  </g>
+</svg>
+        </button>
+        <p class="empty-msg" id="emptyMsg" hidden></p>
+      </div>
+      <div class="errorview" id="errorView" role="alert" hidden>
+        <div class="loica-err">
+<svg xmlns="http://www.w3.org/2000/svg" class="loica-error" viewBox="0 0 1000 920" fill="none" role="img" aria-labelledby="loica-error-title loica-error-desc">
+  <title id="loica-error-title">ERROR</title>
+  <desc id="loica-error-desc">Loica con cartel de ERROR en rojo y gesto de negación de cabeza de lado a lado, repetido con una pausa entre gestos.</desc>
+  <style>
+/* Negación horizontal: tres vaivenes y una pausa, cada 3.4 segundos. */
+.loica-error .loica-error-head {
+  transform-box: view-box;
+  transform-origin: 470px 300px;
+  animation: loica-error-shake 3.4s ease-in-out infinite;
+}
+@keyframes loica-error-shake {
+  0% { transform: translateX(0px) scaleX(1); }
+  10% { transform: translateX(-12px) scaleX(.92); }
+  20% { transform: translateX(12px) scaleX(1.02); }
+  30% { transform: translateX(-12px) scaleX(.92); }
+  40% { transform: translateX(12px) scaleX(1.02); }
+  50% { transform: translateX(-9px) scaleX(.95); }
+  60%, 100% { transform: translateX(0px) scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loica-error .loica-error-head { animation: none; transform: none; }
+}
+</style>
+  <g class="loica-bird" stroke="#28251F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M511 461 589 445 647 602 610 609 601 625 554 611Z" fill="#625749" />
+    <path d="m561 493 47 114m-70-103 38 104" stroke="#B6AA91" stroke-width="9" />
+    <path d="M378 248C319 294 281 375 293 452 305 531 372 556 457 551 541 546 584 492 572 414 565 366 536 319 520 276 506 234 425 218 378 248Z" fill="#7E705B" />
+    <path d="M373 252C327 294 307 350 310 417 314 489 350 529 415 540 468 520 490 464 477 397 467 343 449 290 431 254Z" fill="#ED4133" stroke="none" />
+    <g class="loica-error-head">
+      <path d="M343 302C352 251 367 226 385 198 406 165 449 139 491 145 530 150 550 177 555 208L537 269 531 309 505 298 489 314 470 298 453 312 436 290 417 302 402 283 381 298 365 289Z" fill="#7E705B" />
+      <path d="M457 180C477 164 510 171 531 188L553 212 533 262 531 297 505 287 489 302 475 288 458 298 445 276 456 233Z" fill="#ED4133" stroke="none" />
+      <path d="M370 252C405 218 443 202 477 198" stroke="#F2E8CD" stroke-width="18" />
+      <path d="M536 200 702 208 535 250Z" fill="#C7BDA8" />
+      <path d="m548 221 154-13" stroke-width="5" />
+      <circle cx="494" cy="215" r="17" fill="#28251F" stroke="none" />
+      <circle cx="499" cy="209" r="5" fill="white" stroke="none" />
+      <g stroke="#3D382F" stroke-width="6">
+        <path d="m411 188 9-8m18-7 8-6m-47 65-7 11m33-18-6 11" />
+      </g>
+    </g>
+    <path d="M492 312C547 323 571 375 588 429L619 533C562 526 519 500 495 455 474 415 470 357 492 312Z" fill="#61594B" />
+    <path d="M495 342C512 389 535 441 572 477" stroke="#9D907A" stroke-width="6" />
+    <g stroke="#F2E8CD" stroke-width="9">
+      <path d="m538 364 7 19m7 24 9 23m9 22 11 20m9 19 9 18" />
+    </g>
+    <g stroke="#3D382F" stroke-width="6">
+      <path d="m358 347-4 14m16 28-3 13m-4 35 1 13m26 30 4 11m104-123 5 12m5 24 6 12m8 25 8 11" />
+    </g>
+    <path d="m410 548-13 60m108-65 15 65" />
+  </g>
+  <g class="loica-sign">
+    <rect x="60" y="609" width="880" height="253" rx="26" fill="white" stroke="#28251F" stroke-width="7" />
+    <path d="M92 631H908" stroke="#ED4133" stroke-width="5" stroke-linecap="round" />
+    <text x="500" y="777" fill="#ED4133" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="112" font-weight="800" letter-spacing="6">ERROR</text>
+  </g>
+  <g stroke="#28251F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m397 605-19 14m19-14 18 14m-18-14-2 17m125-17-18 14m18-14 20 14m-20-14 2 17" />
+  </g>
+</svg>
+        </div>
+        <p class="err-msg" id="errMsg"></p>
+        <div class="btnrow" id="errBtns" hidden>
+          <button class="btn primary" id="nmAlign" type="button">Alinear con dos puntos</button>
+          <button class="btn" id="nmShow" type="button">Ver la comparación igual</button>
+        </div>
+        <button class="btn" id="closeError" type="button">Volver</button>
+      </div>
+      <a class="credit" href="https://www.vialag.com/" target="_blank" rel="noopener">Desarrollado por VialAG para revisiones y diagnósticos preliminares.</a>
+    </div>
+  </section>
+</div>
+
+<div class="dropzone" id="drop" hidden>
+  <div class="dz" data-k="A"><span class="dzk">A</span>Soltar como A</div>
+  <div class="dz" data-k="B"><span class="dzk">B</span>Soltar como B</div>
+  <p class="dzboth">Si sueltas los dos archivos juntos, el primero por nombre queda como A.</p>
+</div>
+
+<dialog id="dlg">
+  <div class="dlg">
+    <header>
+      <h3>Alinear con dos puntos</h3>
+      <span class="hint" id="dlgHint">Marca dos puntos de la geometría que sean comunes a A y B. Primero el punto 1 en ambos, luego el punto 2.</span>
+    </header>
+    <div class="panes">
+      <div class="pane"><div class="ph"><strong>Plano A</strong><span class="mono" id="cntA">0 / 2</span></div><div class="viewport pick" id="vpA"></div></div>
+      <div class="pane"><div class="ph"><strong>Plano B</strong><span class="mono" id="cntB">0 / 2</span></div><div class="viewport pick" id="vpB"></div></div>
+    </div>
+    <footer>
+      <label class="check"><input type="checkbox" id="sameScale" checked> Mantener la escala de los planos</label>
+      <div class="btnrow">
+        <button class="btn" id="dlgReset" type="button">Borrar puntos</button>
+        <button class="btn" id="dlgCancel" type="button">Cancelar</button>
+        <button class="btn primary" id="dlgApply" type="button" disabled>Aplicar</button>
+      </div>
+    </footer>
+  </div>
+</dialog>
+
+<script src="vendor/dxf-parser.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="js/logo-vector.js"></script>
+<script src="js/header.js"></script>
+<script src="js/annotations.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/viewport.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/loica-canto.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
